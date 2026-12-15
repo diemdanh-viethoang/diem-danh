@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#1a73e8">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Điểm Danh">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <title>Điểm Danh Dạy Thêm</title>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; padding: calc(16px + env(safe-area-inset-top)) 16px 16px; background: #f4f6f8; margin: 0 auto; max-width: 640px; color: #1c1e21; padding-bottom: 60px; }
+
+    .header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px; gap: 8px; }
+    h2 { color: #1a73e8; margin: 0; font-size: 21px; }
+    #sync { font-size: 12px; margin-top: 3px; color: #5f6368; cursor: pointer; }
+    #sync.ok { color: #188038; }
+    #sync.err { color: #d93025; font-weight: 600; }
+    .manage-btn { background: #e8f0fe; color: #1a73e8; border: none; padding: 8px 12px; border-radius: 8px; font-weight: 600; font-size: 13px; cursor: pointer; white-space: nowrap; }
+
+    .date-bar { background: #fff; padding: 10px 14px; border-radius: 10px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+    .date-bar label { font-size: 14px; font-weight: 600; color: #444; }
+    .date-controls { display: flex; align-items: center; gap: 8px; }
+    .date-input { padding: 6px 10px; border: 1px solid #ccc; border-radius: 8px; font-size: 15px; font-weight: bold; color: #1a73e8; background: #f8f9fa; font-family: inherit; }
+    .date-input.past { color: #d93025; border-color: #d93025; }
+    .today-btn { background: #e8f0fe; color: #1a73e8; border: none; padding: 6px 10px; border-radius: 6px; font-size: 12px; font-weight: bold; cursor: pointer; }
+
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .student-btn { padding: 20px 10px; font-size: 18px; font-weight: 600; color: #fff; background: #1a73e8; border: none; border-radius: 12px; cursor: pointer; box-shadow: 0 2px 5px rgba(0,0,0,0.15); transition: transform 0.08s, background 0.1s; }
+    .student-btn:active { background: #0d47a1; transform: scale(0.95); }
+    .student-btn.done { background: #34a853; }
+    .student-btn.done::after { content: " ✓"; }
+    .hint { grid-column: span 2; text-align: center; color: #666; }
+
+    .actions { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; gap: 8px; }
+    #status { color: #188038; font-weight: 600; font-size: 14px; min-height: 20px; }
+    .undo-btn { background: #e4e6eb; color: #333; border: none; padding: 8px 12px; border-radius: 8px; font-size: 13px; font-weight: 500; cursor: pointer; transition: 0.2s; }
+    .undo-btn.confirm-mode { background: #d93025; color: #fff; font-weight: bold; }
+
+    .report-card { background: #fff; padding: 16px; border-radius: 12px; margin-top: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+    .report-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #eee; padding-bottom: 10px; margin-bottom: 12px; gap: 8px; }
+    .month-select { padding: 6px 8px; border-radius: 6px; border: 1px solid #ccc; font-size: 15px; font-weight: bold; color: #1c1e21; background: #f8f9fa; }
+    .copy-btn { background: #34a853; color: white; border: none; padding: 8px 12px; border-radius: 6px; font-size: 13px; font-weight: bold; cursor: pointer; white-space: nowrap; }
+    .copy-btn:active { background: #2b8a44; }
+
+    .student-item { border-bottom: 1px dashed #e0e0e0; padding: 10px 0; }
+    .student-item:last-child { border-bottom: none; }
+    .st-title { font-weight: bold; font-size: 16px; color: #202124; display: flex; justify-content: space-between; }
+    .st-dates { font-size: 15px; color: #444; margin-top: 4px; line-height: 1.5; }
+
+    .modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 100; align-items: center; justify-content: center; padding: 16px; }
+    .modal-content { background: #fff; width: 100%; max-width: 420px; border-radius: 14px; padding: 20px; max-height: 88vh; overflow-y: auto; }
+    .input-group { display: flex; gap: 8px; margin-bottom: 16px; }
+    .input-group input { flex: 1; padding: 10px; border: 1px solid #ccc; border-radius: 8px; font-size: 15px; min-width: 0; }
+    .add-btn { background: #1a73e8; color: #fff; border: none; padding: 0 16px; border-radius: 8px; font-weight: bold; cursor: pointer; }
+    .st-manage-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #eee; }
+    .del-btn { background: #fce8e6; color: #d93025; border: none; padding: 6px 10px; border-radius: 6px; font-size: 12px; font-weight: bold; transition: 0.2s; cursor: pointer; }
+    .del-btn.confirm-mode { background: #d93025; color: #fff; }
+    .re-btn { background: #e6f4ea; color: #188038; border: none; padding: 6px 10px; border-radius: 6px; font-size: 12px; font-weight: bold; cursor: pointer; }
+    .section-title { font-weight: 700; margin: 18px 0 8px; font-size: 15px; }
+    .muted { color: #80868b; }
+    textarea { width: 100%; min-height: 90px; padding: 8px; border: 1px solid #ccc; border-radius: 8px; font-family: inherit; font-size: 14px; }
+    .sheet-link { display: inline-block; margin-top: 6px; color: #1a73e8; font-weight: 600; text-decoration: none; }
+
+    #toast { visibility: hidden; min-width: 240px; max-width: 90vw; background-color: #323232; color: #fff; text-align: center; border-radius: 8px; padding: 12px 16px; position: fixed; z-index: 200; left: 50%; bottom: 24px; transform: translateX(-50%); font-size: 14px; box-shadow: 0 4px 10px rgba(0,0,0,0.25); opacity: 0; transition: opacity 0.2s; }
+    #toast.show { visibility: visible; opacity: 1; }
+  </style>
+</head>
+<body>
+
+  <div class="header">
+    <div>
+      <h2>Điểm Danh Dạy Thêm</h2>
+      <div id="sync" onclick="onSyncClick()">Đang tải…</div>
+    </div>
+    <button class="manage-btn" onclick="openModal()">+ Thêm/Sửa HS</button>
+  </div>
+
+  <div class="date-bar">
+    <label for="datePicker">Ngày dạy:</label>
+    <div class="date-controls">
+      <input type="date" id="datePicker" class="date-input">
+      <button class="today-btn" onclick="setToday()">Hôm nay</button>
+    </div>
+  </div>
+
+  <div class="grid" id="studentList"></div>
+
+  <div class="actions">
+    <div id="status"></div>
+    <button class="undo-btn" id="undoBtn" onclick="handleUndo()">↩ Hoàn tác</button>
+  </div>
+
+  <div class="report-card">
+    <div class="report-header">
+      <select id="monthFilter" class="month-select" onchange="renderReport()"></select>
+      <button class="copy-btn" onclick="copyReport()">Copy danh sách</button>
+    </div>
+    <div id="reportList"></div>
+  </div>
+
+  <div class="modal" id="studentModal">
+    <div class="modal-content">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+        <strong style="font-size:18px;">Danh sách học sinh</strong>
+        <button onclick="closeModal()" style="border:none; background:none; font-size:20px; color:#666; cursor:pointer;">✕</button>
+      </div>
+      <div class="input-group">
+        <input type="text" id="newStudentName" placeholder="Nhập tên học sinh mới...">
+        <button class="add-btn" onclick="addStudent()">Thêm</button>
+      </div>
+      <div id="manageList"></div>
+
+      <div class="section-title">Tên thiết bị này</div>
+      <div class="input-group">
+        <input type="text" id="deviceName" placeholder="VD: Điện thoại">
+        <button class="add-btn" onclick="saveDevice()">Lưu</button>
+      </div>
+
+      <div class="section-title">Nhập dữ liệu từ app cũ</div>
+      <div class="muted" style="font-size:13px; margin-bottom:6px;">Mở app cũ, bấm "Copy danh sách" cho từng tháng rồi dán vào đây.</div>
+      <textarea id="importBox" placeholder="DANH SÁCH ĐI HỌC THÁNG 12/2026&#10;------------------&#10;• Minh Anh (2 buổi): 01/12, 05/12"></textarea>
+      <button class="add-btn" style="margin-top:8px; padding:10px 16px;" onclick="importOld()">Nhập</button>
+
+      <div class="section-title">Kết nối Google Sheets</div>
+      <div class="muted" style="font-size:13px; margin-bottom:6px;" id="connInfo"></div>
+      <input type="text" id="connUrl" placeholder="Link máy chủ (…/exec)" style="width:100%; padding:10px; border:1px solid #ccc; border-radius:8px; font-size:14px; margin-bottom:8px;">
+      <input type="text" id="connToken" placeholder="Mã bí mật" autocomplete="off" style="width:100%; padding:10px; border:1px solid #ccc; border-radius:8px; font-size:14px;">
+      <button class="add-btn" style="margin-top:8px; padding:10px 16px;" onclick="saveConn()">Lưu kết nối</button>
+
+      <div id="sheetLinkBox"></div>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
+  <script>
+    // ================= Lưu trữ trên máy =================
+    const LS_KEY = 'dd_sync_v2';
+    // ?demo trên đường link = chạy thử với máy chủ giả trong máy
+    const DEMO = new URLSearchParams(location.search).has('demo');
+
+    function defaultDevice() {
+      return /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent) ? 'Điện thoại' : 'Máy tính';
+    }
+    function loadStore() {
+      let s = null;
+      try { s = JSON.parse(localStorage.getItem(LS_KEY)); } catch (e) {}
+      s = s && typeof s === 'object' ? s : {};
+      return {
+        snap: s.snap && Array.isArray(s.snap.logs) ? s.snap : { students: [], logs: [] },
+        queue: Array.isArray(s.queue) ? s.queue : [],
+        mine: Array.isArray(s.mine) ? s.mine : [],
+        device: s.device || defaultDevice(),
+        lastSync: s.lastSync || 0,
+        sheetUrl: s.sheetUrl || '',
+        conn: s.conn && s.conn.url ? s.conn : null
+      };
+    }
+    let store = loadStore();
+
+    // Link cài đặt dạng …/#u=<link máy chủ>&k=<mã bí mật>: tự lưu kết nối rồi xóa khỏi thanh địa chỉ
+    (function readSetupLink() {
+      if (!location.hash) return;
+      const p = new URLSearchParams(location.hash.slice(1));
+      const u = p.get('u'), k = p.get('k');
+      if (u && k) {
+        store.conn = { url: u.trim(), token: k.trim() };
+        try { localStorage.setItem(LS_KEY, JSON.stringify(store)); } catch (e) {}
+        window.__connFromLink = true;
+      }
+      history.replaceState(null, '', location.pathname + location.search);
+    })();
+    function saveStore() {
+      try { localStorage.setItem(LS_KEY, JSON.stringify(store)); }
+      catch (e) { showToast('⚠ Không lưu được dữ liệu trên máy!'); }
+    }
+
+    // ================= Áp dụng thao tác (dùng chung cho máy và máy chủ thử) =================
+    function sameName(a, b) { return a.trim().toLocaleLowerCase('vi') === b.trim().toLocaleLowerCase('vi'); }
+    function applyOpsLocal(st, ops) {
+      for (const op of ops) {
+        if (op.t === 'add') {
+          if (!st.logs.some(l => l.id === op.id || (l.name === op.name && l.date === op.date)))
+            st.logs.push({ id: op.id, name: op.name, date: op.date, device: op.device });
+        } else if (op.t === 'del') {
+          st.logs = st.logs.filter(l => l.id !== op.id);
+        } else if (op.t === 'sadd') {
+          const found = st.students.filter(s => sameName(s.name, op.name));
+          if (found.length) found.forEach(s => s.active = true);
+          else st.students.push({ name: op.name, active: true });
+        } else if (op.t === 'sdel') {
+          st.students.forEach(s => { if (sameName(s.name, op.name)) s.active = false; });
+        }
+      }
+      return st;
+    }
+    // Dữ liệu đang thấy = bản mới nhất từ máy chủ + các thao tác chưa gửi được
+    function view() {
+      return applyOpsLocal(JSON.parse(JSON.stringify(store.snap)), store.queue);
+    }
+
+    // ================= Gọi máy chủ =================
+    async function callServer(ops) {
+      if (!DEMO) {
+        if (!store.conn) throw new Error('noconn');
+        const r = await fetch(store.conn.url, {
+          method: 'POST',
+          // text/plain để trình duyệt gửi thẳng, không cần hỏi trước (CORS)
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ token: store.conn.token, ops })
+        });
+        let j;
+        try { j = await r.json(); } catch (e) { throw new Error('badurl'); }
+        if (!j.ok) throw new Error(j.error || 'server');
+        return j.data;
+      }
+      return new Promise((resolve, reject) => {
+        // Chế độ thử: giả lập máy chủ trong máy
+        setTimeout(() => {
+          if (!navigator.onLine) return reject(new Error('offline'));
+          let srv;
+          try { srv = JSON.parse(localStorage.getItem('dd_mock_server')); } catch (e) {}
+          srv = srv || { students: ['Minh Anh', 'Gia Bảo', 'Khánh Linh'].map(n => ({ name: n, active: true })), logs: [] };
+          applyOpsLocal(srv, ops);
+          localStorage.setItem('dd_mock_server', JSON.stringify(srv));
+          resolve({ students: srv.students, logs: srv.logs, sheetUrl: '' });
+        }, 300);
+      });
+    }
+
+    let syncing = false, syncAgain = false;
+    async function flush() {
+      if (syncing) { syncAgain = true; return; }
+      syncing = true;
+      setSync('busy');
+      const ops = store.queue.slice();
+      try {
+        const res = await callServer(ops);
+        store.snap = { students: res.students || [], logs: res.logs || [] };
+        if (res.sheetUrl) store.sheetUrl = res.sheetUrl;
+        store.queue = store.queue.slice(ops.length);
+        store.lastSync = Date.now();
+        saveStore();
+        setSync('ok', '');
+      } catch (e) {
+        setSync('err', e && e.message);
+      }
+      syncing = false;
+      renderAll();
+      if (syncAgain) { syncAgain = false; flush(); }
+    }
+
+    let lastErr = '';
+    function setSync(state, err) {
+      if (err !== undefined) lastErr = err || '';
+      const el = document.getElementById('sync');
+      const n = store.queue.length;
+      el.className = '';
+      if (state === 'busy') {
+        el.innerText = '⏳ Đang đồng bộ…';
+      } else if (state === 'ok' && n === 0) {
+        const t = new Date(store.lastSync);
+        el.className = 'ok';
+        el.innerText = `☁ Đã đồng bộ lúc ${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}${DEMO ? ' (chế độ thử)' : ''}`;
+      } else {
+        el.className = 'err';
+        const pending = n ? ` – ${n} thao tác đang chờ gửi` : '';
+        if (lastErr === 'noconn') el.innerText = `⚙ Chưa kết nối Google Sheets (bấm để cài)${pending}`;
+        else if (lastErr === 'token') el.innerText = `⚠ Sai mã bí mật (bấm để sửa)${pending}`;
+        else if (lastErr === 'badurl') el.innerText = `⚠ Link máy chủ không đúng (bấm để sửa)${pending}`;
+        else el.innerText = n ? `⚠ ${n} thao tác chưa gửi, sẽ tự gửi khi có mạng (bấm để thử lại)` : '⚠ Chưa kết nối được (bấm để thử lại)';
+      }
+    }
+    function onSyncClick() {
+      if (['noconn', 'token', 'badurl'].includes(lastErr)) openModal(true);
+      else flush();
+    }
+
+    function queueOps(ops) {
+      store.queue.push(...ops);
+      saveStore();
+      renderAll();
+      flush();
+    }
+
+    // ================= Tiện ích =================
+    let undoConfirmTimer = null, deleteConfirmName = null, deleteConfirmTimer = null, toastTimer = null;
+    let currentReportText = '';
+
+    function esc(s) {
+      return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+    function newId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+    function shortDate(d) { return d.slice(8, 10) + '/' + d.slice(5, 7); }
+    function monthLabel(ym) { return ym.slice(5, 7) + '/' + ym.slice(0, 4); }
+
+    function showToast(message) {
+      const toast = document.getElementById('toast');
+      toast.innerText = message;
+      toast.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove('show'), 2400);
+    }
+
+    function todayRaw() {
+      const now = new Date();
+      return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    }
+    function pickedDate() {
+      const p = document.getElementById('datePicker');
+      if (!p.value) p.value = todayRaw();
+      return p.value;
+    }
+    function setToday() {
+      document.getElementById('datePicker').value = todayRaw();
+      onDateChange();
+    }
+    function onDateChange() {
+      const p = document.getElementById('datePicker');
+      p.classList.toggle('past', !!p.value && p.value !== todayRaw());
+      document.getElementById('monthFilter').dataset.want = pickedDate().slice(0, 7);
+      renderAll();
+    }
+
+    // ================= Giao diện =================
+    function renderAll() {
+      renderButtons();
+      updateMonthDropdown();
+      renderReport();
+      if (document.getElementById('studentModal').style.display === 'flex') renderManageList();
+      if (!syncing) setSync(store.lastSync && !store.queue.length && !lastErr ? 'ok' : 'err');
+    }
+
+    function renderButtons() {
+      const v = view();
+      const container = document.getElementById('studentList');
+      const active = v.students.filter(s => s.active);
+      if (active.length === 0) {
+        const msg = store.lastSync ? 'Bấm "+ Thêm/Sửa HS" ở góc trên để thêm học sinh.'
+          : (!store.conn && !DEMO) ? 'Bấm dòng "⚙ Chưa kết nối" ở trên để nhập link máy chủ và mã bí mật.'
+          : 'Đang tải danh sách…';
+        container.innerHTML = `<p class="hint">${msg}</p>`;
+        return;
+      }
+      const d = pickedDate();
+      container.innerHTML = active.map(s => {
+        const done = v.logs.some(l => l.name === s.name && l.date === d);
+        return `<button class="student-btn ${done ? 'done' : ''}" data-name="${esc(s.name)}">${esc(s.name)}</button>`;
+      }).join('');
+    }
+    document.getElementById('studentList').addEventListener('click', e => {
+      const btn = e.target.closest('.student-btn');
+      if (btn) punch(btn.dataset.name);
+    });
+
+    function punch(name) {
+      const date = pickedDate();
+      if (view().logs.some(l => l.name === name && l.date === date)) {
+        showToast(`${name} đã được điểm danh ngày ${shortDate(date)} rồi`);
+        return;
+      }
+      const id = newId();
+      store.mine.push(id);
+      if (store.mine.length > 50) store.mine = store.mine.slice(-50);
+      document.getElementById('monthFilter').dataset.want = date.slice(0, 7);
+      queueOps([{ t: 'add', id, name, date, device: store.device }]);
+      document.getElementById('status').innerText = `✓ Đã lưu: ${name} (${shortDate(date)})`;
+    }
+
+    // Hoàn tác lượt gần nhất do chính máy này bấm
+    function lastMine() {
+      const logs = view().logs;
+      for (let i = store.mine.length - 1; i >= 0; i--) {
+        const l = logs.find(x => x.id === store.mine[i]);
+        if (l) return l;
+      }
+      return null;
+    }
+    function resetUndoBtn() {
+      const btn = document.getElementById('undoBtn');
+      btn.classList.remove('confirm-mode');
+      btn.innerText = '↩ Hoàn tác';
+    }
+    function handleUndo() {
+      const last = lastMine();
+      if (!last) { showToast('Chưa có lượt nào trên máy này để hoàn tác'); return; }
+      const btn = document.getElementById('undoBtn');
+      if (!btn.classList.contains('confirm-mode')) {
+        btn.classList.add('confirm-mode');
+        btn.innerText = `Bấm lại để xóa ${last.name} (${shortDate(last.date)})`;
+        clearTimeout(undoConfirmTimer);
+        undoConfirmTimer = setTimeout(resetUndoBtn, 3000);
+      } else {
+        clearTimeout(undoConfirmTimer);
+        resetUndoBtn();
+        store.mine = store.mine.filter(id => id !== last.id);
+        queueOps([{ t: 'del', id: last.id }]);
+        document.getElementById('status').innerText = `↩ Đã hủy: ${last.name} (${shortDate(last.date)})`;
+        showToast(`Đã xóa lượt của ${last.name}`);
+      }
+    }
+
+    function updateMonthDropdown() {
+      const select = document.getElementById('monthFilter');
+      const want = select.dataset.want || select.value || pickedDate().slice(0, 7);
+      delete select.dataset.want;
+      const months = new Set([pickedDate().slice(0, 7), want]);
+      view().logs.forEach(l => months.add(l.date.slice(0, 7)));
+      const sorted = Array.from(months).sort().reverse();
+      select.innerHTML = sorted.map(m => `<option value="${m}">Tháng ${monthLabel(m)}</option>`).join('');
+      select.value = want;
+    }
+
+    function renderReport() {
+      const v = view();
+      const ym = document.getElementById('monthFilter').value;
+      const el = document.getElementById('reportList');
+      const grouped = {};
+      v.logs.filter(l => l.date.startsWith(ym))
+        .sort((a, b) => a.date.localeCompare(b.date))
+        .forEach(l => (grouped[l.name] = grouped[l.name] || []).push(shortDate(l.date)));
+
+      const order = v.students.map(s => s.name);
+      const names = Object.keys(grouped).sort((a, b) => {
+        const ia = order.indexOf(a), ib = order.indexOf(b);
+        if (ia < 0 && ib < 0) return a.localeCompare(b, 'vi');
+        return (ia < 0 ? 1e9 : ia) - (ib < 0 ? 1e9 : ib);
+      });
+      let text = `DANH SÁCH ĐI HỌC THÁNG ${monthLabel(ym)}\n------------------\n`;
+
+      if (names.length === 0) {
+        el.innerHTML = `<p style="color:#666; text-align:center; margin:10px 0;">Tháng ${monthLabel(ym)} chưa có buổi dạy nào.</p>`;
+        currentReportText = text + 'Chưa có dữ liệu.';
+        return;
+      }
+      el.innerHTML = names.map(name => {
+        const dates = grouped[name];
+        const datesStr = dates.join(', ');
+        text += `• ${name} (${dates.length} buổi): ${datesStr}\n`;
+        return `
+          <div class="student-item">
+            <div class="st-title"><span>${esc(name)}</span><span style="color:#1a73e8;">${dates.length} buổi</span></div>
+            <div class="st-dates">Ngày học: ${datesStr}</div>
+          </div>`;
+      }).join('');
+      currentReportText = text;
+    }
+
+    function fallbackCopy(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) {}
+      document.body.removeChild(ta);
+      showToast(ok ? '✓ Đã copy danh sách vào bộ nhớ tạm!' : '⚠ Máy không cho copy tự động');
+    }
+    function copyReport() {
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(currentReportText)
+          .then(() => showToast('✓ Đã copy danh sách vào bộ nhớ tạm!'))
+          .catch(() => fallbackCopy(currentReportText));
+      } else {
+        fallbackCopy(currentReportText);
+      }
+    }
+
+    // ================= Quản lý học sinh =================
+    function openModal(focusConn) {
+      document.getElementById('studentModal').style.display = 'flex';
+      document.getElementById('deviceName').value = store.device;
+      document.getElementById('connUrl').value = store.conn ? store.conn.url : '';
+      document.getElementById('connToken').value = store.conn ? store.conn.token : '';
+      document.getElementById('connInfo').innerText = store.conn
+        ? 'Đã kết nối. Chỉ sửa khi đổi máy chủ.'
+        : 'Dán link máy chủ (đuôi /exec) và mã bí mật trong hướng dẫn cài đặt.';
+      deleteConfirmName = null;
+      renderManageList();
+      if (focusConn === true) document.getElementById('connUrl').scrollIntoView({ block: 'center' });
+    }
+
+    function saveConn() {
+      const url = document.getElementById('connUrl').value.trim();
+      const token = document.getElementById('connToken').value.trim();
+      if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(url)) {
+        showToast('Link phải bắt đầu bằng https://script.google.com/ và kết thúc bằng /exec');
+        return;
+      }
+      if (!token) { showToast('Chưa nhập mã bí mật'); return; }
+      store.conn = { url, token };
+      lastErr = '';
+      saveStore();
+      showToast('Đã lưu kết nối, đang đồng bộ…');
+      closeModal();
+      flush();
+    }
+    function closeModal() {
+      document.getElementById('studentModal').style.display = 'none';
+      clearTimeout(deleteConfirmTimer);
+      deleteConfirmName = null;
+    }
+    function renderManageList() {
+      const v = view();
+      const active = v.students.filter(s => s.active);
+      const off = v.students.filter(s => !s.active);
+      let html = active.map(s => {
+        const confirming = deleteConfirmName === s.name;
+        return `
+          <div class="st-manage-row">
+            <span>${esc(s.name)}</span>
+            <button class="del-btn ${confirming ? 'confirm-mode' : ''}" data-del="${esc(s.name)}">${confirming ? 'Bấm lại để ẩn' : 'Xóa'}</button>
+          </div>`;
+      }).join('');
+      if (off.length) {
+        html += `<div class="section-title muted">Đã nghỉ (dữ liệu cũ vẫn giữ)</div>` + off.map(s => `
+          <div class="st-manage-row">
+            <span class="muted">${esc(s.name)}</span>
+            <button class="re-btn" data-re="${esc(s.name)}">Học lại</button>
+          </div>`).join('');
+      }
+      document.getElementById('manageList').innerHTML = html;
+      document.getElementById('sheetLinkBox').innerHTML = store.sheetUrl
+        ? `<div class="section-title">Dữ liệu gốc</div><a class="sheet-link" href="${esc(store.sheetUrl)}" target="_blank">📄 Mở file Google Sheets</a>`
+        : '';
+    }
+    document.getElementById('manageList').addEventListener('click', e => {
+      const del = e.target.closest('[data-del]');
+      const re = e.target.closest('[data-re]');
+      if (del) handleDeleteStudent(del.dataset.del);
+      if (re) { queueOps([{ t: 'sadd', name: re.dataset.re }]); showToast(`${re.dataset.re} đã trở lại danh sách`); }
+    });
+
+    function addStudent() {
+      const input = document.getElementById('newStudentName');
+      const name = input.value.trim().replace(/\s+/g, ' ');
+      if (!name) return;
+      const exists = view().students.find(s => sameName(s.name, name));
+      if (exists && exists.active) {
+        showToast('Tên học sinh này đã có sẵn');
+      } else {
+        queueOps([{ t: 'sadd', name: exists ? exists.name : name }]);
+        showToast(exists ? `${exists.name} đã trở lại danh sách` : `Đã thêm: ${name}`);
+      }
+      input.value = '';
+      input.focus();
+    }
+
+    function handleDeleteStudent(name) {
+      if (deleteConfirmName !== name) {
+        deleteConfirmName = name;
+        renderManageList();
+        clearTimeout(deleteConfirmTimer);
+        deleteConfirmTimer = setTimeout(() => { deleteConfirmName = null; renderManageList(); }, 3000);
+      } else {
+        clearTimeout(deleteConfirmTimer);
+        deleteConfirmName = null;
+        queueOps([{ t: 'sdel', name }]);
+        showToast(`Đã ẩn ${name} khỏi nút bấm (dữ liệu cũ vẫn giữ)`);
+      }
+    }
+
+    function saveDevice() {
+      const v = document.getElementById('deviceName').value.trim();
+      if (!v) return;
+      store.device = v;
+      saveStore();
+      showToast(`Đã đặt tên thiết bị: ${v}`);
+    }
+
+    // Đọc lại đoạn chữ "Copy danh sách" của app cũ
+    function importOld() {
+      const text = document.getElementById('importBox').value;
+      const v = view();
+      const ops = [];
+      const seen = new Set(v.logs.map(l => l.name + '|' + l.date));
+      let month = null, year = null, added = 0, skipped = 0;
+      text.split(/\r?\n/).forEach(line => {
+        const mh = line.match(/TH[ÁA]NG\s+(\d{1,2})\/(\d{4})/i);
+        if (mh) { month = mh[1].padStart(2, '0'); year = mh[2]; return; }
+        const ml = line.match(/^\s*[•\-*]?\s*(.+?)\s*\(\d+\s*buổi\)\s*:\s*(.+)$/);
+        if (!ml || !year) return;
+        const name = ml[1].trim();
+        const known = v.students.find(s => sameName(s.name, name));
+        const finalName = known ? known.name : name;
+        if (!known && !ops.some(o => o.t === 'sadd' && sameName(o.name, name))) ops.push({ t: 'sadd', name: finalName });
+        ml[2].split(',').forEach(part => {
+          const md = part.trim().match(/^(\d{1,2})\/(\d{1,2})$/);
+          if (!md) return;
+          const date = `${year}-${md[2].padStart(2, '0')}-${md[1].padStart(2, '0')}`;
+          if (date.slice(5, 7) !== month) return;
+          const key = finalName + '|' + date;
+          if (seen.has(key)) { skipped++; return; }
+          seen.add(key);
+          ops.push({ t: 'add', id: newId(), name: finalName, date, device: store.device + ' (nhập)' });
+          added++;
+        });
+      });
+      if (!added && !skipped) { showToast('Không đọc được dữ liệu. Hãy dán nguyên đoạn đã copy từ app cũ.'); return; }
+      if (ops.length) queueOps(ops);
+      document.getElementById('importBox').value = '';
+      showToast(`Đã nhập ${added} buổi${skipped ? `, bỏ qua ${skipped} buổi trùng` : ''}`);
+    }
+
+    // ================= Khởi động =================
+    document.getElementById('datePicker').addEventListener('change', onDateChange);
+    document.getElementById('newStudentName').addEventListener('keydown', e => { if (e.key === 'Enter') addStudent(); });
+    document.getElementById('studentModal').addEventListener('click', e => { if (e.target.id === 'studentModal') closeModal(); });
+    window.addEventListener('online', flush);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) flush(); });
+    setInterval(() => { if (!document.hidden) flush(); }, 30000);
+
+    setToday();
+    if (window.__connFromLink) showToast('✓ Đã kết nối với Google Sheets');
+    flush();
+
+    // Cho phép cài thành app và mở khi không có mạng
+    if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    }
+  </script>
+</body>
+</html>
