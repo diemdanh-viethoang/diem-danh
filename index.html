@@ -35,8 +35,11 @@
     .student-btn.done { background: #34a853; }
     .student-btn.done::after { content: " ✓"; }
     .hint { grid-column: span 2; text-align: center; color: #666; }
-    .student-btn.removing { background: #d93025; }
-    .student-btn.removing::after { content: ""; }
+    .student-btn .ca { display: inline-block; margin-left: 6px; background: #fff; color: #188038; border-radius: 10px; padding: 1px 8px; font-size: 13px; font-weight: 700; vertical-align: middle; }
+    .ca-btn { display: block; width: 100%; padding: 14px; margin-bottom: 8px; border: none; border-radius: 10px; font-size: 16px; font-weight: 600; background: #e4e6eb; color: #333; cursor: pointer; }
+    .ca-btn.add { background: #1a73e8; color: #fff; }
+    .ca-btn.add:disabled { background: #c6dafc; }
+    .ca-btn.del { background: #fce8e6; color: #d93025; }
     .student-btn .sched { display: block; font-size: 12px; font-weight: 500; opacity: 0.8; margin-top: 4px; }
     .student-btn .sched.today { opacity: 1; font-weight: 700; }
     #autoHint { display: none; background: #e6f4ea; color: #137333; border-radius: 10px; padding: 10px 12px; font-size: 14px; margin-bottom: 12px; line-height: 1.4; }
@@ -148,6 +151,18 @@
     </div>
   </div>
 
+  <!-- Bảng chọn khi bấm vào em đã điểm danh -->
+  <div class="modal" id="caSheet" onclick="if (event.target.id === 'caSheet') closeCaSheet()">
+    <div class="modal-content" style="max-width:360px;">
+      <strong style="font-size:18px;" id="caTitle"></strong>
+      <div class="muted" style="margin:4px 0 14px;" id="caInfo"></div>
+      <button class="ca-btn add" id="caAdd" onclick="caAdd()"></button>
+      <div class="muted" id="caOld" style="display:none; font-size:12px; margin:-4px 0 8px;">Cần cập nhật máy chủ mới thêm được ca thứ 2.</div>
+      <button class="ca-btn del" id="caDel" onclick="caDel()"></button>
+      <button class="ca-btn" onclick="closeCaSheet()">Đóng</button>
+    </div>
+  </div>
+
   <div id="toast"></div>
 
   <script>
@@ -197,7 +212,8 @@
     function applyOpsLocal(st, ops) {
       for (const op of ops) {
         if (op.t === 'add') {
-          if (!st.logs.some(l => l.id === op.id || (l.name === op.name && l.date === op.date)))
+          // Cùng 1 em có thể học nhiều ca trong 1 ngày, nên chỉ chặn trùng theo id
+          if (!st.logs.some(l => l.id === op.id))
             st.logs.push({ id: op.id, name: op.name, date: op.date, device: op.device });
         } else if (op.t === 'del') {
           st.logs = st.logs.filter(l => l.id !== op.id);
@@ -229,6 +245,7 @@
     function daysText(days) { return DAY_ORDER.filter(d => (days || []).includes(d)).map(dayLabel).join(' · '); }
     function weekday(date) { const [y, m, d] = date.split('-').map(Number); return new Date(y, m - 1, d).getDay(); }
     function serverHasSchedule() { return DEMO || (store.snap.version || 0) >= 2; }
+    function serverMultiCa() { return DEMO || (store.snap.version || 0) >= 3; }
 
     // Hôm nay có em nào có lịch mà chưa tự điểm danh thì gửi lệnh tự điểm danh (mỗi ngày 1 lần)
     function maybeAuto() {
@@ -268,7 +285,7 @@
           srv = srv || { students: ['Minh Anh', 'Gia Bảo', 'Khánh Linh'].map(n => ({ name: n, active: true, days: [] })), logs: [], autoDates: [] };
           applyOpsLocal(srv, ops);
           localStorage.setItem('dd_mock_server', JSON.stringify(srv));
-          resolve({ version: 2, students: srv.students, logs: srv.logs, autoDates: srv.autoDates || [], sheetUrl: '' });
+          resolve({ version: 3, students: srv.students, logs: srv.logs, autoDates: srv.autoDates || [], sheetUrl: '' });
         }, 300);
       });
     }
@@ -391,10 +408,10 @@
       const d = pickedDate();
       const wd = weekday(d);
       container.innerHTML = active.map(s => {
-        const done = v.logs.some(l => l.name === s.name && l.date === d);
-        const removing = removeConfirm === s.name + '|' + d;
+        const count = v.logs.filter(l => l.name === s.name && l.date === d).length;
         const sched = (s.days || []).length ? `<span class="sched ${s.days.includes(wd) ? 'today' : ''}">${daysText(s.days)}</span>` : '';
-        return `<button class="student-btn ${done ? 'done' : ''} ${removing ? 'removing' : ''}" data-name="${esc(s.name)}">${removing ? 'Bấm lại để bỏ' : esc(s.name)}${sched}</button>`;
+        const badge = count > 1 ? `<span class="ca">${count} ca</span>` : '';
+        return `<button class="student-btn ${count ? 'done' : ''}" data-name="${esc(s.name)}">${esc(s.name)}${badge}${sched}</button>`;
       }).join('');
       renderAutoHint(v, d);
     }
@@ -411,38 +428,62 @@
       const autoDone = (v.autoDates || []).includes(d);
       let msg;
       if (d === todayRaw()) msg = autoDone
-        ? `📅 Hôm nay ${dayLabel(wd)}: đã tự điểm danh ${sched.length} em có lịch. Em nào vắng, bấm vào tên 2 lần để bỏ.`
+        ? `📅 Hôm nay ${dayLabel(wd)}: đã tự điểm danh ${sched.length} em có lịch. Em nào vắng, bấm vào tên để bỏ.`
         : `📅 Hôm nay ${dayLabel(wd)} có ${sched.length} em có lịch, app sẽ tự điểm danh khi kết nối được.`;
       else msg = `📅 ${dayLabel(wd)} ${shortDate(d)}: ${sched.length} em có lịch. App chỉ tự điểm danh cho ngày hôm nay.`;
       el.innerText = msg;
       el.style.display = 'block';
     }
 
-    // Bấm vào em đã điểm danh: lần 1 hỏi lại, lần 2 bỏ điểm danh (dùng cho em vắng)
-    let removeConfirm = null, removeTimer = null;
+    // Bấm vào em chưa điểm danh: ghi ngay. Em đã điểm danh: mở bảng chọn thêm ca / bỏ ca.
     function punch(name) {
       const date = pickedDate();
-      const existing = view().logs.find(l => l.name === name && l.date === date);
-      if (existing) {
-        const key = name + '|' + date;
-        clearTimeout(removeTimer);
-        if (removeConfirm !== key) {
-          removeConfirm = key;
-          renderButtons();
-          removeTimer = setTimeout(() => { removeConfirm = null; renderButtons(); }, 3000);
-        } else {
-          removeConfirm = null;
-          queueOps([{ t: 'del', id: existing.id }]);
-          document.getElementById('status').innerText = `✗ Đã bỏ: ${name} (${shortDate(date)})`;
-        }
-        return;
-      }
+      if (view().logs.some(l => l.name === name && l.date === date)) { openCaSheet(name, date); return; }
+      addCa(name, date);
+    }
+
+    function addCa(name, date) {
       const id = newId();
       store.mine.push(id);
       if (store.mine.length > 50) store.mine = store.mine.slice(-50);
       document.getElementById('monthFilter').dataset.want = date.slice(0, 7);
       queueOps([{ t: 'add', id, name, date, device: store.device }]);
-      document.getElementById('status').innerText = `✓ Đã lưu: ${name} (${shortDate(date)})`;
+      const n = view().logs.filter(l => l.name === name && l.date === date).length;
+      document.getElementById('status').innerText = `✓ Đã lưu: ${name} (${shortDate(date)}${n > 1 ? `, ${n} ca` : ''})`;
+    }
+
+    let caTarget = null;
+    function openCaSheet(name, date) {
+      const n = view().logs.filter(l => l.name === name && l.date === date).length;
+      caTarget = { name, date };
+      document.getElementById('caTitle').innerText = `${name} – ${shortDate(date)}`;
+      document.getElementById('caInfo').innerText = `Đang có ${n} ca`;
+      document.getElementById('caAdd').innerText = `➕ Thêm 1 ca (thành ${n + 1} ca)`;
+      document.getElementById('caDel').innerText = n > 1 ? `➖ Bỏ 1 ca (còn ${n - 1} ca)` : '✗ Bỏ điểm danh (em vắng)';
+      const old = !serverMultiCa();
+      document.getElementById('caAdd').disabled = old;
+      document.getElementById('caOld').style.display = old ? 'block' : 'none';
+      document.getElementById('caSheet').style.display = 'flex';
+    }
+    function closeCaSheet() { document.getElementById('caSheet').style.display = 'none'; caTarget = null; }
+    function caAdd() {
+      if (!caTarget) return;
+      const { name, date } = caTarget;
+      closeCaSheet();
+      addCa(name, date);
+    }
+    function caDel() {
+      if (!caTarget) return;
+      const { name, date } = caTarget;
+      closeCaSheet();
+      const logs = view().logs.filter(l => l.name === name && l.date === date);
+      if (!logs.length) return;
+      const last = logs[logs.length - 1];
+      store.mine = store.mine.filter(id => id !== last.id);
+      queueOps([{ t: 'del', id: last.id }]);
+      document.getElementById('status').innerText = logs.length > 1
+        ? `➖ ${name} (${shortDate(date)}): còn ${logs.length - 1} ca`
+        : `✗ Đã bỏ: ${name} (${shortDate(date)})`;
     }
 
     // Hoàn tác lượt gần nhất do chính máy này bấm
@@ -497,6 +538,15 @@
       v.logs.filter(l => l.date.startsWith(ym))
         .sort((a, b) => a.date.localeCompare(b.date))
         .forEach(l => (grouped[l.name] = grouped[l.name] || []).push(shortDate(l.date)));
+      // Gộp ngày có nhiều ca: "19/12 (x2)"; số buổi = tổng số ca
+      const fmtDates = arr => {
+        const out = [];
+        arr.forEach(d => {
+          const last = out[out.length - 1];
+          if (last && last.d === d) last.n++; else out.push({ d, n: 1 });
+        });
+        return out.map(o => o.n > 1 ? `${o.d} (x${o.n})` : o.d).join(', ');
+      };
 
       const order = v.students.map(s => s.name);
       const names = Object.keys(grouped).sort((a, b) => {
@@ -513,7 +563,7 @@
       }
       el.innerHTML = names.map(name => {
         const dates = grouped[name];
-        const datesStr = dates.join(', ');
+        const datesStr = fmtDates(dates);
         text += `• ${name} (${dates.length} buổi): ${datesStr}\n`;
         return `
           <div class="student-item">
@@ -672,7 +722,9 @@
       const text = document.getElementById('importBox').value;
       const v = view();
       const ops = [];
-      const seen = new Set(v.logs.map(l => l.name + '|' + l.date));
+      // Số ca đã có theo "tên|ngày", để nhập lại không bị nhân đôi
+      const have = {};
+      v.logs.forEach(l => { const k = l.name + '|' + l.date; have[k] = (have[k] || 0) + 1; });
       let month = null, year = null, added = 0, skipped = 0;
       text.split(/\r?\n/).forEach(line => {
         const mh = line.match(/TH[ÁA]NG\s+(\d{1,2})\/(\d{4})/i);
@@ -684,15 +736,19 @@
         const finalName = known ? known.name : name;
         if (!known && !ops.some(o => o.t === 'sadd' && sameName(o.name, name))) ops.push({ t: 'sadd', name: finalName });
         ml[2].split(',').forEach(part => {
-          const md = part.trim().match(/^(\d{1,2})\/(\d{1,2})$/);
+          const md = part.trim().match(/^(\d{1,2})\/(\d{1,2})(?:\s*\(x(\d+)\))?$/);
           if (!md) return;
           const date = `${year}-${md[2].padStart(2, '0')}-${md[1].padStart(2, '0')}`;
           if (date.slice(5, 7) !== month) return;
+          const want = md[3] ? Number(md[3]) : 1;
           const key = finalName + '|' + date;
-          if (seen.has(key)) { skipped++; return; }
-          seen.add(key);
-          ops.push({ t: 'add', id: newId(), name: finalName, date, device: store.device + ' (nhập)' });
-          added++;
+          const already = have[key] || 0;
+          skipped += Math.min(already, want);
+          for (let i = already; i < want; i++) {
+            ops.push({ t: 'add', id: newId(), name: finalName, date, device: store.device + ' (nhập)' });
+            added++;
+          }
+          have[key] = Math.max(already, want);
         });
       });
       if (!added && !skipped) { showToast('Không đọc được dữ liệu. Hãy dán nguyên đoạn đã copy từ app cũ.'); return; }

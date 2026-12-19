@@ -1,6 +1,6 @@
 // Lưu sẵn giao diện app trong máy để mở được khi không có mạng.
 // Khi sửa app, đổi số phiên bản này để máy tải bản mới.
-const CACHE = 'diem-danh-v2';
+const CACHE = 'diem-danh-v3';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
