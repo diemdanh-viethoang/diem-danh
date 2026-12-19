@@ -35,6 +35,16 @@
     .student-btn.done { background: #34a853; }
     .student-btn.done::after { content: " ✓"; }
     .hint { grid-column: span 2; text-align: center; color: #666; }
+    .student-btn.removing { background: #d93025; }
+    .student-btn.removing::after { content: ""; }
+    .student-btn .sched { display: block; font-size: 12px; font-weight: 500; opacity: 0.8; margin-top: 4px; }
+    .student-btn .sched.today { opacity: 1; font-weight: 700; }
+    #autoHint { display: none; background: #e6f4ea; color: #137333; border-radius: 10px; padding: 10px 12px; font-size: 14px; margin-bottom: 12px; line-height: 1.4; }
+    .days { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 6px; }
+    .day-chip { border: 1px solid #c6dafc; background: #fff; color: #1a73e8; border-radius: 6px; padding: 4px 0; width: 34px; font-size: 12px; font-weight: 600; cursor: pointer; }
+    .day-chip.on { background: #1a73e8; color: #fff; border-color: #1a73e8; }
+    .st-manage-row.col { flex-direction: column; align-items: stretch; }
+    .st-manage-row.col .top { display: flex; justify-content: space-between; align-items: center; }
 
     .actions { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; gap: 8px; }
     #status { color: #188038; font-weight: 600; font-size: 14px; min-height: 20px; }
@@ -87,6 +97,8 @@
       <button class="today-btn" onclick="setToday()">Hôm nay</button>
     </div>
   </div>
+
+  <div id="autoHint"></div>
 
   <div class="grid" id="studentList"></div>
 
@@ -152,7 +164,7 @@
       try { s = JSON.parse(localStorage.getItem(LS_KEY)); } catch (e) {}
       s = s && typeof s === 'object' ? s : {};
       return {
-        snap: s.snap && Array.isArray(s.snap.logs) ? s.snap : { students: [], logs: [] },
+        snap: s.snap && Array.isArray(s.snap.logs) ? s.snap : { students: [], logs: [], autoDates: [] },
         queue: Array.isArray(s.queue) ? s.queue : [],
         mine: Array.isArray(s.mine) ? s.mine : [],
         device: s.device || defaultDevice(),
@@ -195,9 +207,37 @@
           else st.students.push({ name: op.name, active: true });
         } else if (op.t === 'sdel') {
           st.students.forEach(s => { if (sameName(s.name, op.name)) s.active = false; });
+        } else if (op.t === 'ssched') {
+          st.students.forEach(s => { if (sameName(s.name, op.name)) s.days = op.days.slice(); });
+        } else if (op.t === 'auto') {
+          st.autoDates = st.autoDates || [];
+          if (st.autoDates.includes(op.date)) continue;
+          const wd = weekday(op.date);
+          st.students.filter(s => s.active && (s.days || []).includes(wd)).forEach(s => {
+            if (!st.logs.some(l => l.name === s.name && l.date === op.date))
+              st.logs.push({ id: `auto|${op.date}|${s.name}`, name: s.name, date: op.date, device: 'Tự động' });
+          });
+          st.autoDates.push(op.date);
         }
       }
       return st;
+    }
+
+    // ================= Lịch học =================
+    const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0];
+    function dayLabel(d) { return d === 0 ? 'CN' : 'T' + (d + 1); }
+    function daysText(days) { return DAY_ORDER.filter(d => (days || []).includes(d)).map(dayLabel).join(' · '); }
+    function weekday(date) { const [y, m, d] = date.split('-').map(Number); return new Date(y, m - 1, d).getDay(); }
+    function serverHasSchedule() { return DEMO || (store.snap.version || 0) >= 2; }
+
+    // Hôm nay có em nào có lịch mà chưa tự điểm danh thì gửi lệnh tự điểm danh (mỗi ngày 1 lần)
+    function maybeAuto() {
+      if (!serverHasSchedule()) return;
+      const d = todayRaw();
+      const v = view();
+      if ((v.autoDates || []).includes(d)) return;
+      if (!v.students.some(s => s.active && (s.days || []).includes(weekday(d)))) return;
+      queueOps([{ t: 'auto', date: d }]);
     }
     // Dữ liệu đang thấy = bản mới nhất từ máy chủ + các thao tác chưa gửi được
     function view() {
@@ -225,10 +265,10 @@
           if (!navigator.onLine) return reject(new Error('offline'));
           let srv;
           try { srv = JSON.parse(localStorage.getItem('dd_mock_server')); } catch (e) {}
-          srv = srv || { students: ['Minh Anh', 'Gia Bảo', 'Khánh Linh'].map(n => ({ name: n, active: true })), logs: [] };
+          srv = srv || { students: ['Minh Anh', 'Gia Bảo', 'Khánh Linh'].map(n => ({ name: n, active: true, days: [] })), logs: [], autoDates: [] };
           applyOpsLocal(srv, ops);
           localStorage.setItem('dd_mock_server', JSON.stringify(srv));
-          resolve({ students: srv.students, logs: srv.logs, sheetUrl: '' });
+          resolve({ version: 2, students: srv.students, logs: srv.logs, autoDates: srv.autoDates || [], sheetUrl: '' });
         }, 300);
       });
     }
@@ -241,7 +281,7 @@
       const ops = store.queue.slice();
       try {
         const res = await callServer(ops);
-        store.snap = { students: res.students || [], logs: res.logs || [] };
+        store.snap = { version: res.version || 1, students: res.students || [], logs: res.logs || [], autoDates: res.autoDates || [] };
         if (res.sheetUrl) store.sheetUrl = res.sheetUrl;
         store.queue = store.queue.slice(ops.length);
         store.lastSync = Date.now();
@@ -253,6 +293,7 @@
       syncing = false;
       renderAll();
       if (syncAgain) { syncAgain = false; flush(); }
+      else if (store.lastSync) maybeAuto();
     }
 
     let lastErr = '';
@@ -348,20 +389,52 @@
         return;
       }
       const d = pickedDate();
+      const wd = weekday(d);
       container.innerHTML = active.map(s => {
         const done = v.logs.some(l => l.name === s.name && l.date === d);
-        return `<button class="student-btn ${done ? 'done' : ''}" data-name="${esc(s.name)}">${esc(s.name)}</button>`;
+        const removing = removeConfirm === s.name + '|' + d;
+        const sched = (s.days || []).length ? `<span class="sched ${s.days.includes(wd) ? 'today' : ''}">${daysText(s.days)}</span>` : '';
+        return `<button class="student-btn ${done ? 'done' : ''} ${removing ? 'removing' : ''}" data-name="${esc(s.name)}">${removing ? 'Bấm lại để bỏ' : esc(s.name)}${sched}</button>`;
       }).join('');
+      renderAutoHint(v, d);
     }
     document.getElementById('studentList').addEventListener('click', e => {
       const btn = e.target.closest('.student-btn');
       if (btn) punch(btn.dataset.name);
     });
 
+    function renderAutoHint(v, d) {
+      const el = document.getElementById('autoHint');
+      const wd = weekday(d);
+      const sched = v.students.filter(s => s.active && (s.days || []).includes(wd));
+      if (!sched.length) { el.style.display = 'none'; return; }
+      const autoDone = (v.autoDates || []).includes(d);
+      let msg;
+      if (d === todayRaw()) msg = autoDone
+        ? `📅 Hôm nay ${dayLabel(wd)}: đã tự điểm danh ${sched.length} em có lịch. Em nào vắng, bấm vào tên 2 lần để bỏ.`
+        : `📅 Hôm nay ${dayLabel(wd)} có ${sched.length} em có lịch, app sẽ tự điểm danh khi kết nối được.`;
+      else msg = `📅 ${dayLabel(wd)} ${shortDate(d)}: ${sched.length} em có lịch. App chỉ tự điểm danh cho ngày hôm nay.`;
+      el.innerText = msg;
+      el.style.display = 'block';
+    }
+
+    // Bấm vào em đã điểm danh: lần 1 hỏi lại, lần 2 bỏ điểm danh (dùng cho em vắng)
+    let removeConfirm = null, removeTimer = null;
     function punch(name) {
       const date = pickedDate();
-      if (view().logs.some(l => l.name === name && l.date === date)) {
-        showToast(`${name} đã được điểm danh ngày ${shortDate(date)} rồi`);
+      const existing = view().logs.find(l => l.name === name && l.date === date);
+      if (existing) {
+        const key = name + '|' + date;
+        clearTimeout(removeTimer);
+        if (removeConfirm !== key) {
+          removeConfirm = key;
+          renderButtons();
+          removeTimer = setTimeout(() => { removeConfirm = null; renderButtons(); }, 3000);
+        } else {
+          removeConfirm = null;
+          queueOps([{ t: 'del', id: existing.id }]);
+          document.getElementById('status').innerText = `✗ Đã bỏ: ${name} (${shortDate(date)})`;
+        }
         return;
       }
       const id = newId();
@@ -511,12 +584,21 @@
       const v = view();
       const active = v.students.filter(s => s.active);
       const off = v.students.filter(s => !s.active);
-      let html = active.map(s => {
+      const canSched = serverHasSchedule();
+      let html = canSched
+        ? `<div class="muted" style="font-size:13px; margin-bottom:4px;">Chọn ngày học cố định của từng em. Đến ngày đó app tự điểm danh có mặt.</div>`
+        : `<div class="muted" style="font-size:13px; margin-bottom:4px;">⚠ Cần cập nhật mã máy chủ (Code.gs) mới dùng được lịch học tự động.</div>`;
+      html += active.map(s => {
         const confirming = deleteConfirmName === s.name;
+        const chips = canSched ? `<div class="days">${DAY_ORDER.map(d =>
+          `<button class="day-chip ${(s.days || []).includes(d) ? 'on' : ''}" data-sched="${esc(s.name)}" data-day="${d}">${dayLabel(d)}</button>`).join('')}</div>` : '';
         return `
-          <div class="st-manage-row">
-            <span>${esc(s.name)}</span>
-            <button class="del-btn ${confirming ? 'confirm-mode' : ''}" data-del="${esc(s.name)}">${confirming ? 'Bấm lại để ẩn' : 'Xóa'}</button>
+          <div class="st-manage-row col">
+            <div class="top">
+              <span>${esc(s.name)}</span>
+              <button class="del-btn ${confirming ? 'confirm-mode' : ''}" data-del="${esc(s.name)}">${confirming ? 'Bấm lại để ẩn' : 'Xóa'}</button>
+            </div>
+            ${chips}
           </div>`;
       }).join('');
       if (off.length) {
@@ -532,6 +614,16 @@
         : '';
     }
     document.getElementById('manageList').addEventListener('click', e => {
+      const chip = e.target.closest('[data-sched]');
+      if (chip) {
+        const name = chip.dataset.sched, day = Number(chip.dataset.day);
+        const st = view().students.find(s => s.name === name);
+        const days = (st && st.days ? st.days : []).slice();
+        const i = days.indexOf(day);
+        if (i >= 0) days.splice(i, 1); else days.push(day);
+        queueOps([{ t: 'ssched', name, days }]);
+        return;
+      }
       const del = e.target.closest('[data-del]');
       const re = e.target.closest('[data-re]');
       if (del) handleDeleteStudent(del.dataset.del);
